@@ -270,7 +270,7 @@ function openEdit(id) {
     });
   });
 
-  el('#saveBtn').addEventListener('click', async () => {
+el('#saveBtn').addEventListener('click', async () => {
     const payload = {
       title: el('#f-title').value,
       authors: el('#f-authors').value,
@@ -279,13 +279,18 @@ function openEdit(id) {
       notes: el('#f-notes').value,
       cover_url: currentCover
     };
-    const updated = await fetch('/api/books/' + id, {
+    const resp = await fetch('/api/books/' + id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
-    }).then(r => r.json());
+    });
+    if (!resp.ok) {
+      alert('Не удалось сохранить изменения');
+      return;
+    }
+    const updated = await resp.json();
     const idx = state.books.findIndex(x => x.id === id);
-    state.books[idx] = updated;
+    if (idx !== -1) state.books[idx] = { ...state.books[idx], ...updated };
     render();
     editModal.classList.add('hidden');
   });
