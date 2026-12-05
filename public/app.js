@@ -3,6 +3,29 @@ const state = { books: [], filter: 'all', query: '', activeEditId: null };
 const el = (sel) => document.querySelector(sel);
 const libraryEl = el('#library');
 const emptyEl = el('#emptyState');
+const loginModal = el('#loginModal');
+
+function showLogin(msg = '') {
+  const errEl = el('#loginError');
+  if (errEl) {
+    errEl.textContent = msg;
+    errEl.style.display = msg ? 'block' : 'none';
+  }
+  if (loginModal) loginModal.classList.remove('hidden');
+}
+
+function hideLogin() {
+  if (loginModal) loginModal.classList.add('hidden');
+}
+
+async function apiFetch(url, options = {}) {
+  const res = await fetch(url, options);
+  if (res.status === 401) {
+    showLogin();
+    throw new Error('Unauthorized');
+  }
+  return res;
+}
 
 // Downscales an uploaded image to a reasonable cover size and returns a
 // compressed JPEG data URL, so custom covers don't bloat the database.
@@ -30,7 +53,7 @@ function resizeImageToDataUrl(file, maxWidth, quality) {
 }
 
 async function loadBooks() {
-  const res = await fetch('/api/books');
+  const res = await apiFetch('/api/books');
   state.books = await res.json();
   render();
 }
@@ -115,7 +138,7 @@ el('#manualAddToggle').addEventListener('click', () => {
 el('#manualSaveBtn').addEventListener('click', async () => {
   const title = el('#m-title').value.trim();
   if (!title) { el('#m-title').focus(); return; }
-  const added = await fetch('/api/books', {
+  const res = await apiFetch('/api/books', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -125,7 +148,8 @@ el('#manualSaveBtn').addEventListener('click', async () => {
       status: 'planned',
       rating: 0
     })
-  }).then(r => r.json());
+  });
+  const added = await res.json();
   state.books.unshift(added);
   render();
   searchModal.classList.add('hidden');
@@ -153,7 +177,7 @@ async function doSearch(q) {
   el('#searchResults').innerHTML = '<p style="color:var(--muted)">Ищу…</p>';
   el('#manualAddWrap').classList.add('hidden');
   try {
-    const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+    const res = await apiFetch('/api/search?q=' + encodeURIComponent(q));
     const results = await res.json();
     el('#manualAddWrap').classList.remove('hidden');
     if (!results.length) {
@@ -178,11 +202,12 @@ async function doSearch(q) {
       `;
       item.querySelector('button').addEventListener('click', async (e) => {
         e.stopPropagation();
-        const added = await fetch('/api/books', {
+        const addRes = await apiFetch('/api/books', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...r, status: 'planned', rating: 0 })
-        }).then(res => res.json());
+        });
+        const added = await addRes.json();
         state.books.unshift(added);
         render();
         searchModal.classList.add('hidden');
@@ -190,7 +215,9 @@ async function doSearch(q) {
       el('#searchResults').appendChild(item);
     }
   } catch (err) {
-    el('#searchResults').innerHTML = '<p style="color:var(--muted)">Ошибка поиска. Проверьте соединение.</p>';
+    if (err.message !== 'Unauthorized') {
+      el('#searchResults').innerHTML = '<p style="color:var(--muted)">Ошибка поиска. Проверьте соединение.</p>';
+    }
   }
 }
 
@@ -270,7 +297,7 @@ function openEdit(id) {
     });
   });
 
-el('#saveBtn').addEventListener('click', async () => {
+  el('#saveBtn').addEventListener('click', async () => {
     const payload = {
       title: el('#f-title').value,
       authors: el('#f-authors').value,
@@ -279,7 +306,7 @@ el('#saveBtn').addEventListener('click', async () => {
       notes: el('#f-notes').value,
       cover_url: currentCover
     };
-    const resp = await fetch('/api/books/' + id, {
+    const resp = await apiFetch('/api/books/' + id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -297,7 +324,7 @@ el('#saveBtn').addEventListener('click', async () => {
 
   el('#deleteBtn').addEventListener('click', async () => {
     if (!confirm('Удалить эту книгу из библиотеки?')) return;
-    await fetch('/api/books/' + id, { method: 'DELETE' });
+    await apiFetch('/api/books/' + id, { method: 'DELETE' });
     state.books = state.books.filter(x => x.id !== id);
     render();
     editModal.classList.add('hidden');
@@ -306,4 +333,40 @@ el('#saveBtn').addEventListener('click', async () => {
   editModal.classList.remove('hidden');
 }
 
-loadBooks();
+el('#loginForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = el('#loginUser').value.trim();
+  const password = el('#loginPass').value;
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    showLogin(data.error || 'Ошибка входа');
+    return;
+  }
+  el('#loginPass').value = '';
+  hideLogin();
+  await loadBooks();
+});
+
+el('#logoutBtn')?.addEventListener('click', async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  state.books = [];
+  render();
+  showLogin();
+});
+
+async function checkAuthAndLoad() {
+  const me = await fetch('/api/me');
+  if (!me.ok) {
+    showLogin();
+    return;
+  }
+  hideLogin();
+  await loadBooks();
+}
+
+checkAuthAndLoad();
