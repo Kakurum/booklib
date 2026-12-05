@@ -1,0 +1,20 @@
+{
+  "name": "BookLib — Личная библиотека",
+  "short_name": "BookLib",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png?v=1",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png?v=1",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
