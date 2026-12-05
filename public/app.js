@@ -11,11 +11,17 @@ function showLogin(msg = '') {
     errEl.textContent = msg;
     errEl.style.display = msg ? 'block' : 'none';
   }
-  if (loginModal) loginModal.classList.remove('hidden');
+  if (loginModal) {
+    loginModal.classList.remove('hidden');
+    loginModal.style.display = 'flex';
+  }
 }
 
 function hideLogin() {
-  if (loginModal) loginModal.classList.add('hidden');
+  if (loginModal) {
+    loginModal.classList.add('hidden');
+    loginModal.style.display = 'none';
+  }
 }
 
 async function apiFetch(url, options = {}) {
