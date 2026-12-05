@@ -242,23 +242,43 @@ app.post('/api/books', async (req, res) => {
 
 app.put('/api/books/:id', async (req, res) => {
   try {
-    const id = req.params.id;
+    const id = Number(req.params.id);
     const existingResult = await db.execute({ sql: 'SELECT * FROM books WHERE id = ?', args: [id] });
     const existing = existingResult.rows[0];
     if (!existing) return res.status(404).json({ error: 'not found' });
-    const b = { ...existing, ...req.body, id };
+
+    const rawCover = req.body.cover_url !== undefined ? req.body.cover_url : existing.cover_url;
+    const cover_url = typeof rawCover === 'string'
+      ? rawCover.replace(/^http:\/\//i, 'https://')
+      : '';
+
+    const args = {
+      id,
+      title: req.body.title !== undefined && req.body.title !== '' ? req.body.title : existing.title,
+      authors: req.body.authors !== undefined ? req.body.authors : existing.authors,
+      description: req.body.description !== undefined ? req.body.description : existing.description,
+      cover_url,
+      year: req.body.year !== undefined ? String(req.body.year) : existing.year,
+      page_count: req.body.page_count !== undefined ? req.body.page_count : existing.page_count,
+      categories: req.body.categories !== undefined ? req.body.categories : existing.categories,
+      status: req.body.status !== undefined ? req.body.status : existing.status,
+      rating: req.body.rating !== undefined ? Number(req.body.rating) || 0 : existing.rating,
+      notes: req.body.notes !== undefined ? req.body.notes : existing.notes
+    };
+
     await db.execute({
       sql: `UPDATE books SET title=:title, authors=:authors, description=:description, cover_url=:cover_url,
               year=:year, page_count=:page_count, categories=:categories, status=:status, rating=:rating,
               notes=:notes, updated_at=datetime('now')
             WHERE id=:id`,
-      args: b
+      args
     });
+
     const row = await db.execute({ sql: 'SELECT * FROM books WHERE id = ?', args: [id] });
     res.json(row.rows[0]);
   } catch (e) {
-    console.error('DB error (update book)', e.message);
-    res.status(500).json({ error: 'database error' });
+    console.error('DB error (update book)', e);
+    res.status(500).json({ error: 'database error', details: e.message });
   }
 });
 
