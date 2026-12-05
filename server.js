@@ -95,6 +95,41 @@ async function initDb() {
 app.use(cors());
 app.use(express.json({ limit: '8mb' })); // headroom for base64-encoded cover uploads
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/api/me', (req, res) => {
+  if (!AUTH_ENABLED) return res.json({ authenticated: true, user: APP_USER || 'local' });
+  const cookies = parseCookies(req);
+  const user = verifyToken(cookies[COOKIE_NAME]);
+  if (!user) return res.status(401).json({ authenticated: false });
+  res.json({ authenticated: true, user });
+});
+
+app.post('/api/login', (req, res) => {
+  if (!AUTH_ENABLED) return res.json({ ok: true, user: 'local' });
+  const { username, password } = req.body || {};
+  const userOk = typeof username === 'string' && username === APP_USER;
+  const passOk = typeof password === 'string' && password.length > 0 && APP_PASSWORD.length > 0 &&
+    password.length === APP_PASSWORD.length &&
+    crypto.timingSafeEqual(Buffer.from(password), Buffer.from(APP_PASSWORD));
+
+  if (!userOk || !passOk) {
+    return res.status(401).json({ error: 'Неверный логин или пароль' });
+  }
+
+  const token = signToken(APP_USER);
+  res.cookie(COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production' || req.headers['x-forwarded-proto'] === 'https',
+    maxAge: 1000 * 60 * 60 * 24 * 30,
+    path: '/'
+  });
+  res.json({ ok: true, user: APP_USER });
+});
+
+app.post('/api/logout', (req, res) => {
+  res.clearCookie(COOKIE_NAME, { path: '/' });
+  res.json({ ok: true });
+});
 
 // --- Search external sources by title ---
 const GOOGLE_BOOKS_API_KEY = process.env.GOOGLE_BOOKS_API_KEY || '';
