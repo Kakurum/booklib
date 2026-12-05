@@ -304,7 +304,7 @@ app.post('/api/books', async (req, res) => {
       title: b.title || 'Без названия',
       authors: b.authors || '',
       description: b.description || '',
-      cover_url: b.cover_url || '',
+      cover_url: typeof b.cover_url === 'string' ? b.cover_url.replace(/^http:\/\//i, 'https://') : '',
       year: b.year || '',
       page_count: b.page_count || null,
       categories: b.categories || '',
