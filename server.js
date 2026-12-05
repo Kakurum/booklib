@@ -246,7 +246,8 @@ async function runSearch(q) {
   }
   return Array.from(seen.values());
 }
-
+app.use('/api/search', requireAuth);
+app.use('/api/books', requireAuth);
 app.get('/api/search', async (req, res) => {
   const q = (req.query.q || '').trim();
   if (!q) return res.json([]);
