@@ -1,32 +1,75 @@
-const state = { books: [], filter: 'all', query: '', activeEditId: null };
+const state = {
+  books: [],
+  filter: 'all',
+  sort: 'custom',
+  query: '',
+  activeEditId: null,
+  spineColors: loadSpineColors(),
+  bookOrder: loadBookOrder()
+};
 
 const el = (sel) => document.querySelector(sel);
 const libraryEl = el('#library');
 const emptyEl = el('#emptyState');
 const loginModal = el('#loginModal');
 
-const SPINE_COLORS = [
-  'linear-gradient(160deg, #7a3b3b, #5a2828)',
-  'linear-gradient(160deg, #3f5d4a, #2b4234)',
-  'linear-gradient(160deg, #5a4a7a, #3f3358)',
-  'linear-gradient(160deg, #8a5a32, #633e1f)',
-  'linear-gradient(160deg, #3c5a6e, #273d4c)',
-  'linear-gradient(160deg, #6e4f3a, #4d3525)',
-  'linear-gradient(160deg, #7a5c32, #574020)',
-  'linear-gradient(160deg, #4b5d6b, #33404a)'
+const SPINE_PRESETS = [
+  '#7a3b3b',
+  '#3f5d4a',
+  '#5a4a7a',
+  '#8a5a32',
+  '#3c5a6e',
+  '#6e4f3a',
+  '#7a5c32',
+  '#4b5d6b'
 ];
 
-function spineColorFor(title) {
+function loadSpineColors() {
+  try {
+    return JSON.parse(localStorage.getItem('booklib_spine_colors') || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSpineColors() {
+  try {
+    localStorage.setItem('booklib_spine_colors', JSON.stringify(state.spineColors));
+  } catch {}
+}
+
+function loadBookOrder() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('booklib_book_order') || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBookOrder() {
+  try {
+    localStorage.setItem('booklib_book_order', JSON.stringify(state.bookOrder));
+  } catch {}
+}
+
+function defaultSpineColorFor(title) {
   let hash = 0;
   const s = title || '';
   for (let i = 0; i < s.length; i++) {
     hash = ((hash << 5) - hash) + s.charCodeAt(i);
     hash |= 0;
   }
-  return SPINE_COLORS[Math.abs(hash) % SPINE_COLORS.length];
+  return SPINE_PRESETS[Math.abs(hash) % SPINE_PRESETS.length];
+}
+
+function getSpineColor(book) {
+  if (book && state.spineColors[book.id]) return state.spineColors[book.id];
+  return defaultSpineColorFor(book?.title);
 }
 
 function showLogin(msg = '') {
+  document.body.classList.add('logged-out');
   const errEl = el('#loginError');
   if (errEl) {
     errEl.textContent = msg;
@@ -39,6 +82,7 @@ function showLogin(msg = '') {
 }
 
 function hideLogin() {
+  document.body.classList.remove('logged-out');
   if (loginModal) {
     loginModal.classList.add('hidden');
     loginModal.style.display = 'none';
@@ -54,8 +98,6 @@ async function apiFetch(url, options = {}) {
   return res;
 }
 
-// Downscales an uploaded image to a reasonable cover size and returns a
-// compressed JPEG data URL, so custom covers don't bloat the database.
 function resizeImageToDataUrl(file, maxWidth, quality) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -79,15 +121,47 @@ function resizeImageToDataUrl(file, maxWidth, quality) {
   });
 }
 
-// --- Cover preview popover (hover on desktop, long-press on touch) ---
+// --- Cover preview popover (hover on desktop, smooth long-press on touch) ---
 const previewEl = document.createElement('div');
 previewEl.className = 'cover-preview';
 document.body.appendChild(previewEl);
 
 let hoverTimer = null;
 let previewOpen = false;
+let activePreviewId = null;
+
+function positionPreview(anchorEl) {
+  const rect = anchorEl.getBoundingClientRect();
+  const popWidth = 260;
+  const margin = 12;
+
+  let left = rect.left + rect.width / 2 - popWidth / 2;
+  left = Math.max(margin, Math.min(window.innerWidth - popWidth - margin, left));
+
+  const arrowX = Math.max(22, Math.min(popWidth - 22, rect.left + rect.width / 2 - left));
+  previewEl.style.setProperty('--arrow-x', `${arrowX}px`);
+  previewEl.style.left = `${left}px`;
+
+  // Estimate height before or after layout without fighting transition
+  const estHeight = previewEl.offsetHeight || 140;
+  previewEl.classList.remove('arrow-top', 'arrow-bottom');
+
+  let top = rect.top - estHeight - 12;
+  if (top < margin) {
+    top = rect.bottom + 12;
+    previewEl.classList.add('arrow-top');
+  } else {
+    previewEl.classList.add('arrow-bottom');
+  }
+  previewEl.style.top = `${top}px`;
+}
 
 function showPreview(book, anchorEl) {
+  if (previewOpen && activePreviewId === book.id) {
+    positionPreview(anchorEl);
+    return;
+  }
+
   const statusLabel = { read: 'Прочитано', reading: 'Читаю', planned: 'В планах' }[book.status] || 'В планах';
   const stars = '★'.repeat(book.rating || 0) + '☆'.repeat(5 - (book.rating || 0));
   const cover = book.cover_url
@@ -106,37 +180,21 @@ function showPreview(book, anchorEl) {
     </div>
   `;
 
-  previewEl.classList.remove('arrow-top', 'arrow-bottom');
-  previewEl.classList.add('visible');
-
-  const rect = anchorEl.getBoundingClientRect();
-  const popRect = previewEl.getBoundingClientRect();
-  const margin = 12;
-
-  let left = rect.left + rect.width / 2 - popRect.width / 2;
-  left = Math.max(margin, Math.min(window.innerWidth - popRect.width - margin, left));
-
-  const arrowX = Math.max(22, Math.min(popRect.width - 22, rect.left + rect.width / 2 - left));
-  previewEl.style.setProperty('--arrow-x', `${arrowX}px`);
-
-  let top = rect.top - popRect.height - 12;
-  if (top < margin) {
-    top = rect.bottom + 12;
-    previewEl.classList.add('arrow-top');
-  } else {
-    previewEl.classList.add('arrow-bottom');
-  }
-
-  previewEl.style.left = `${left}px`;
-  previewEl.style.top = `${top}px`;
+  positionPreview(anchorEl);
+  activePreviewId = book.id;
   previewOpen = true;
+  requestAnimationFrame(() => {
+    positionPreview(anchorEl);
+    previewEl.classList.add('visible');
+  });
 }
 
 function hidePreview() {
   clearTimeout(hoverTimer);
   hoverTimer = null;
-  previewEl.classList.remove('visible');
+  activePreviewId = null;
   previewOpen = false;
+  previewEl.classList.remove('visible');
 }
 
 window.addEventListener('scroll', hidePreview, { passive: true });
@@ -168,15 +226,53 @@ function confirmAction(message, title = 'Удалить книгу?') {
   });
 }
 
+function syncOrderWithBooks() {
+  const ids = state.books.map(b => b.id);
+  const kept = state.bookOrder.filter(id => ids.includes(id));
+  const missing = ids.filter(id => !kept.includes(id));
+  state.bookOrder = [...missing, ...kept];
+  saveBookOrder();
+}
+
+function getSortedBooks() {
+  const list = [...state.books];
+  if (state.sort === 'custom') {
+    const posMap = new Map(state.bookOrder.map((id, idx) => [id, idx]));
+    list.sort((a, b) => (posMap.get(a.id) ?? 999999) - (posMap.get(b.id) ?? 999999));
+  } else if (state.sort === 'title') {
+    list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ru'));
+  } else if (state.sort === 'author') {
+    list.sort((a, b) => (a.authors || 'Я').localeCompare(b.authors || 'Я', 'ru'));
+  } else if (state.sort === 'rating') {
+    list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  }
+  return list;
+}
+
+function moveBookInShelf(bookId, direction) {
+  syncOrderWithBooks();
+  const idx = state.bookOrder.indexOf(bookId);
+  if (idx === -1) return;
+  const targetIdx = idx + direction;
+  if (targetIdx < 0 || targetIdx >= state.bookOrder.length) return;
+  const [item] = state.bookOrder.splice(idx, 1);
+  state.bookOrder.splice(targetIdx, 0, item);
+  saveBookOrder();
+  state.sort = 'custom';
+  if (el('#sortSelect')) el('#sortSelect').value = 'custom';
+  render();
+}
+
 async function loadBooks() {
   const res = await apiFetch('/api/books');
   state.books = await res.json();
+  syncOrderWithBooks();
   render();
 }
 
 function render() {
   hidePreview();
-  let books = state.books;
+  let books = getSortedBooks();
   if (state.filter !== 'all') books = books.filter(b => b.status === state.filter);
   if (state.query.trim()) {
     const q = state.query.toLowerCase();
@@ -190,7 +286,7 @@ function render() {
     const spine = document.createElement('div');
     spine.className = 'spine';
     spine.tabIndex = 0;
-    spine.style.background = spineColorFor(b.title);
+    spine.style.setProperty('--spine-bg', getSpineColor(b));
 
     const statusClass = ['read', 'reading', 'planned'].includes(b.status) ? `is-${b.status}` : 'is-planned';
     spine.innerHTML = `
@@ -198,60 +294,74 @@ function render() {
       <span class="spine-title">${escapeHtml(b.title)}</span>
     `;
 
-    // Desktop hover preview (~400ms)
-    spine.addEventListener('mouseenter', () => {
+    // Hover preview on mouse devices only
+    spine.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
       clearTimeout(hoverTimer);
-      hoverTimer = setTimeout(() => showPreview(b, spine), 400);
+      hoverTimer = setTimeout(() => showPreview(b, spine), 350);
     });
-    spine.addEventListener('mouseleave', hidePreview);
-
-    // Touch long-press preview (~450ms) without blocking scroll or quick tap
-    let touchTimer = null;
-    let startX = 0;
-    let startY = 0;
-    let longPressed = false;
-    let moved = false;
-
-    spine.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) return;
-      const t = e.touches[0];
-      startX = t.clientX;
-      startY = t.clientY;
-      longPressed = false;
-      moved = false;
-      clearTimeout(touchTimer);
-      touchTimer = setTimeout(() => {
-        if (!moved) {
-          longPressed = true;
-          showPreview(b, spine);
-        }
-      }, 450);
-    }, { passive: true });
-
-    spine.addEventListener('touchmove', (e) => {
-      if (!e.touches.length) return;
-      const t = e.touches[0];
-      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 8) {
-        moved = true;
-        clearTimeout(touchTimer);
-        if (previewOpen) hidePreview();
-      }
-    }, { passive: true });
-
-    spine.addEventListener('touchend', (e) => {
-      clearTimeout(touchTimer);
-      if (longPressed) {
-        hidePreview();
-        e.preventDefault(); // suppress synthetic click after long-press
-      }
-    });
-
-    spine.addEventListener('touchcancel', () => {
-      clearTimeout(touchTimer);
+    spine.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
       hidePreview();
     });
 
-    spine.addEventListener('click', () => {
+    // Smooth touch long-press without flicker on micro-movements
+    let longPressTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let longPressed = false;
+    let scrolled = false;
+    let suppressNextClick = false;
+
+    spine.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      startX = e.clientX;
+      startY = e.clientY;
+      longPressed = false;
+      scrolled = false;
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        if (!scrolled && !previewOpen) {
+          longPressed = true;
+          suppressNextClick = true;
+          showPreview(b, spine);
+        }
+      }, 450);
+    });
+
+    spine.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'touch') return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 12) {
+        scrolled = true;
+        clearTimeout(longPressTimer);
+        if (previewOpen && activePreviewId === b.id) {
+          hidePreview();
+        }
+      }
+    });
+
+    const finishTouch = (e) => {
+      if (e.pointerType !== 'touch') return;
+      clearTimeout(longPressTimer);
+      if (longPressed || previewOpen) {
+        hidePreview();
+        if (e.cancelable) e.preventDefault();
+      }
+      longPressed = false;
+    };
+
+    spine.addEventListener('pointerup', finishTouch);
+    spine.addEventListener('pointercancel', finishTouch);
+    spine.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
+    spine.addEventListener('click', (e) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        e.preventDefault();
+        return;
+      }
       hidePreview();
       openEdit(b.id);
     });
@@ -274,7 +384,7 @@ function escapeHtml(str) {
   return d.innerHTML;
 }
 
-// --- Filters & search within library ---
+// --- Filters, sorting & search within library ---
 document.querySelectorAll('.filter-chip').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
@@ -282,6 +392,11 @@ document.querySelectorAll('.filter-chip').forEach(btn => {
     state.filter = btn.dataset.filter;
     render();
   });
+});
+
+el('#sortSelect')?.addEventListener('change', (e) => {
+  state.sort = e.target.value;
+  render();
 });
 
 el('#librarySearch').addEventListener('input', (e) => {
@@ -326,6 +441,8 @@ el('#manualSaveBtn').addEventListener('click', async () => {
   });
   const added = await res.json();
   state.books.unshift(added);
+  state.bookOrder.unshift(added.id);
+  saveBookOrder();
   render();
   searchModal.classList.add('hidden');
 });
@@ -384,6 +501,8 @@ async function doSearch(q) {
         });
         const added = await addRes.json();
         state.books.unshift(added);
+        state.bookOrder.unshift(added.id);
+        saveBookOrder();
         render();
         searchModal.classList.add('hidden');
       });
@@ -401,9 +520,16 @@ function openEdit(id) {
   const b = state.books.find(x => x.id === id);
   if (!b) return;
   state.activeEditId = id;
+  syncOrderWithBooks();
+
   const cover = b.cover_url
     ? `<img class="edit-cover" id="coverPreview" src="${b.cover_url}">`
     : `<div class="edit-cover cover-placeholder" id="coverPreview">📖</div>`;
+
+  const currentColor = getSpineColor(b);
+  const currentPos = state.bookOrder.indexOf(id);
+  const canLeft = currentPos > 0;
+  const canRight = currentPos !== -1 && currentPos < state.bookOrder.length - 1;
 
   el('#editForm').innerHTML = `
     ${cover}
@@ -413,15 +539,25 @@ function openEdit(id) {
       Загрузить свою обложку
       <input type="file" id="f-cover-file" accept="image/*" hidden>
     </label>
+    <span class="field-label">Цвет корешка</span>
+    <div class="color-picker-row">
+      ${SPINE_PRESETS.map(hex => `<button type="button" class="color-swatch" data-color="${hex}" style="background:${hex}" aria-label="Цвет ${hex}"></button>`).join('')}
+      <input type="color" id="f-spine-color" class="custom-color-input" value="${currentColor}" title="Свой цвет корешка">
+    </div>
+    <span class="field-label">Положение на полке</span>
+    <div class="move-row">
+      <button type="button" class="btn btn-secondary" id="moveLeftBtn" ${canLeft ? '' : 'disabled'}>← Левее</button>
+      <button type="button" class="btn btn-secondary" id="moveRightBtn" ${canRight ? '' : 'disabled'}>Правее →</button>
+    </div>
     <span class="field-label">Статус</span>
     <div class="status-row">
-      <button class="status-opt" data-status="planned">В планах</button>
-      <button class="status-opt" data-status="reading">Читаю</button>
-      <button class="status-opt" data-status="read">Прочитано</button>
+      <button type="button" class="status-opt" data-status="planned">В планах</button>
+      <button type="button" class="status-opt" data-status="reading">Читаю</button>
+      <button type="button" class="status-opt" data-status="read">Прочитано</button>
     </div>
     <span class="field-label">Оценка</span>
     <div class="rating-row">
-      ${[1,2,3,4,5].map(n => `<button class="star-btn" data-star="${n}">★</button>`).join('')}
+      ${[1,2,3,4,5].map(n => `<button type="button" class="star-btn" data-star="${n}">★</button>`).join('')}
     </div>
     <span class="field-label">Заметки</span>
     <textarea id="f-notes" rows="3" placeholder="Ваши заметки…">${escapeHtml(b.notes || '')}</textarea>
@@ -434,6 +570,37 @@ function openEdit(id) {
   let currentStatus = b.status || 'planned';
   let currentRating = b.rating || 0;
   let currentCover = b.cover_url || '';
+  let selectedSpineColor = currentColor;
+
+  function paintSwatches() {
+    document.querySelectorAll('.color-swatch').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.color.toLowerCase() === selectedSpineColor.toLowerCase());
+    });
+    if (el('#f-spine-color')) el('#f-spine-color').value = selectedSpineColor;
+  }
+  paintSwatches();
+
+  document.querySelectorAll('.color-swatch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedSpineColor = btn.dataset.color;
+      paintSwatches();
+    });
+  });
+
+  el('#f-spine-color')?.addEventListener('input', (e) => {
+    selectedSpineColor = e.target.value;
+    paintSwatches();
+  });
+
+  el('#moveLeftBtn')?.addEventListener('click', () => {
+    moveBookInShelf(id, -1);
+    openEdit(id);
+  });
+
+  el('#moveRightBtn')?.addEventListener('click', () => {
+    moveBookInShelf(id, 1);
+    openEdit(id);
+  });
 
   el('#f-cover-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -493,6 +660,8 @@ function openEdit(id) {
     const updated = await resp.json();
     const idx = state.books.findIndex(x => x.id === id);
     if (idx !== -1) state.books[idx] = { ...state.books[idx], ...updated };
+    state.spineColors[id] = selectedSpineColor;
+    saveSpineColors();
     render();
     editModal.classList.add('hidden');
   });
@@ -502,6 +671,10 @@ function openEdit(id) {
     if (!ok) return;
     await apiFetch('/api/books/' + id, { method: 'DELETE' });
     state.books = state.books.filter(x => x.id !== id);
+    state.bookOrder = state.bookOrder.filter(x => x !== id);
+    delete state.spineColors[id];
+    saveBookOrder();
+    saveSpineColors();
     render();
     editModal.classList.add('hidden');
   });
