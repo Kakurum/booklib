@@ -18,6 +18,7 @@
   --plum: #5a4a7a;
   --plum-light: #e9e4f3;
   --star: #c8912f;
+  --ambient-glow: rgba(184,134,59,0.08);
   --radius: 10px;
   --radius-lg: 16px;
   --shadow: 0 1px 2px rgba(45,35,24,0.06), 0 6px 16px rgba(45,35,24,0.07);
@@ -26,16 +27,131 @@
   --font-body: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
 }
 
+/* ---------- Themes & Atmospheres ---------- */
+
+body.theme-classic {
+  --bg: #f3ead9;
+  --bg-deep: #e9dcc2;
+  --surface: #fffdf8;
+  --border: #e3d4b8;
+  --text: #2d2318;
+  --muted: #8a7a5f;
+  --accent: #7a3b3b;
+  --accent-light: #f0ddd3;
+  --wood: #6b4a33;
+  --wood-dark: #3b2a1f;
+  --wood-light: #8a6248;
+  --ambient-glow: rgba(184,134,59,0.08);
+}
+
+body.theme-newyear {
+  --bg: #f1eadc;
+  --bg-deep: #e4d8c0;
+  --surface: #fffdf9;
+  --border: #dfd0b2;
+  --text: #272119;
+  --muted: #7c6f58;
+  --accent: #8c2f39;
+  --accent-light: #f4e1e2;
+  --wood: #5e432e;
+  --wood-dark: #332317;
+  --wood-light: #7c5b41;
+  --ambient-glow: rgba(214, 162, 68, 0.16);
+}
+
+body.theme-evening {
+  --bg: #1b1715;
+  --bg-deep: #251f1c;
+  --surface: #26201d;
+  --border: #3d332d;
+  --text: #efe5d6;
+  --muted: #a69682;
+  --accent: #c97b4b;
+  --accent-light: #382921;
+  --wood: #4a3324;
+  --wood-dark: #241810;
+  --wood-light: #634633;
+  --danger: #e07a73;
+  --danger-light: #3b2220;
+  --forest: #689c79;
+  --forest-light: #223328;
+  --plum: #9c88c9;
+  --plum-light: #2c253d;
+  --ambient-glow: rgba(219, 145, 76, 0.14);
+}
+
+body.theme-winter {
+  --bg: #e9eff4;
+  --bg-deep: #d7e2ec;
+  --surface: #fbfdff;
+  --border: #c7d6e3;
+  --text: #1c2b36;
+  --muted: #5d7485;
+  --accent: #2f6282;
+  --accent-light: #dcebf5;
+  --wood: #4e6270;
+  --wood-dark: #293640;
+  --wood-light: #6a8191;
+  --ambient-glow: rgba(111, 174, 214, 0.18);
+}
+
+body.theme-spring {
+  --bg: #eff4eb;
+  --bg-deep: #dfead6;
+  --surface: #fcfef9;
+  --border: #cde0be;
+  --text: #213022;
+  --muted: #627a60;
+  --accent: #497a52;
+  --accent-light: #dff0e2;
+  --wood: #6a5642;
+  --wood-dark: #3b2f24;
+  --wood-light: #877058;
+  --ambient-glow: rgba(128, 186, 122, 0.16);
+}
+
+body.theme-summer {
+  --bg: #f7f1df;
+  --bg-deep: #ece1c2;
+  --surface: #fffdf5;
+  --border: #e4d4a8;
+  --text: #2e2614;
+  --muted: #857449;
+  --accent: #b86b28;
+  --accent-light: #faebd2;
+  --wood: #785634;
+  --wood-dark: #45301b;
+  --wood-light: #966e46;
+  --ambient-glow: rgba(235, 182, 62, 0.2);
+}
+
+body.theme-autumn {
+  --bg: #f2e5d5;
+  --bg-deep: #e4d0b8;
+  --surface: #fffaf3;
+  --border: #dcc2a3;
+  --text: #2e1f14;
+  --muted: #826247;
+  --accent: #a64b2a;
+  --accent-light: #f6dfd3;
+  --wood: #694127;
+  --wood-dark: #3b2314;
+  --wood-light: #875636;
+  --ambient-glow: rgba(204, 118, 48, 0.16);
+}
+
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
+  min-height: 100vh;
   background:
-    radial-gradient(ellipse 900px 400px at 50% 0%, rgba(184,134,59,0.08), transparent 60%),
+    radial-gradient(ellipse 900px 420px at 50% 0%, var(--ambient-glow), transparent 65%),
     var(--bg);
   color: var(--text);
   font-family: var(--font-body);
   line-height: 1.5;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* Blur background completely when logged out */
@@ -43,10 +159,104 @@ body.logged-out .topbar,
 body.logged-out .filters,
 body.logged-out #library,
 body.logged-out #emptyState,
-body.logged-out .fab {
+body.logged-out .fab,
+body.logged-out .atmosphere-bar,
+body.logged-out .garland,
+body.logged-out .snowman-wrap {
   filter: blur(14px) saturate(0.7);
   pointer-events: none;
   user-select: none;
+}
+
+/* ---------- New Year Garland ---------- */
+
+.garland {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 30;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-position: center top;
+}
+
+body.theme-newyear .garland {
+  display: block;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='28' viewBox='0 0 120 28'%3E%3Cpath d='M0 2 Q30 14 60 2 T120 2' fill='none' stroke='%23332317' stroke-width='1.5'/%3E%3Cg%3E%3Ccircle cx='20' cy='9' r='4.5' fill='%23f5b841'/%3E%3Ccircle cx='60' cy='6' r='4.5' fill='%23e05a47'/%3E%3Ccircle cx='100' cy='9' r='4.5' fill='%235bb584'/%3E%3Canimate attributeName='opacity' values='0.55;1;0.55' dur='2.4s' repeatCount='indefinite'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ---------- Ambient particles (Snow & Leaves) ---------- */
+
+.ambient-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 20;
+  display: none;
+}
+
+body.theme-newyear .ambient-layer,
+body.theme-winter .ambient-layer,
+body.theme-autumn .ambient-layer {
+  display: block;
+}
+
+.flake {
+  position: absolute;
+  top: -16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
+  animation: fall linear infinite;
+}
+
+body.theme-autumn .flake {
+  border-radius: 2px 10px 2px 10px;
+  background: linear-gradient(135deg, #d97724, #a8382b);
+  box-shadow: 0 1px 3px rgba(45, 35, 24, 0.25);
+  animation-name: fallLeaf;
+}
+
+@keyframes fall {
+  0% {
+    transform: translate3d(0, -16px, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(28px, 105vh, 0) rotate(180deg);
+  }
+}
+
+@keyframes fallLeaf {
+  0% {
+    transform: translate3d(0, -16px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-24px, 52vh, 0) rotate(140deg);
+  }
+  100% {
+    transform: translate3d(26px, 105vh, 0) rotate(320deg);
+  }
+}
+
+/* ---------- Cozy Snowman ---------- */
+
+.snowman-wrap {
+  display: none;
+  max-width: 1100px;
+  margin: -56px auto 24px;
+  padding: 0 32px;
+  pointer-events: none;
+  position: relative;
+  z-index: 15;
+}
+
+body.theme-newyear .snowman-wrap {
+  display: flex;
+  justify-content: flex-start;
 }
 
 /* ---------- Topbar ---------- */
@@ -60,6 +270,8 @@ body.logged-out .fab {
   padding: 28px 32px 10px;
   max-width: 1100px;
   margin: 0 auto;
+  position: relative;
+  z-index: 10;
 }
 
 .brand {
@@ -73,7 +285,7 @@ body.logged-out .fab {
   height: 38px;
   border-radius: 8px;
   background: linear-gradient(160deg, var(--forest), #2c4337);
-  color: var(--bg);
+  color: #fffdf8;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -121,19 +333,19 @@ body.logged-out .fab {
   background: var(--accent);
   color: #fff;
 }
-.btn-primary:hover:not(:disabled) { background: #632f2f; }
+.btn-primary:hover:not(:disabled) { filter: brightness(0.92); }
 
 .btn-secondary {
   background: var(--accent-light);
   color: var(--accent);
 }
-.btn-secondary:hover:not(:disabled) { background: #e6cec0; }
+.btn-secondary:hover:not(:disabled) { filter: brightness(0.96); }
 
 .btn-danger {
   background: var(--danger-light);
   color: var(--danger);
 }
-.btn-danger:hover:not(:disabled) { background: #ecd0d0; }
+.btn-danger:hover:not(:disabled) { filter: brightness(0.95); }
 
 /* ---------- Filters ---------- */
 
@@ -145,6 +357,8 @@ body.logged-out .fab {
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
+  position: relative;
+  z-index: 10;
 }
 
 .filter-chip {
@@ -208,6 +422,8 @@ body.logged-out .fab {
   justify-items: stretch;
   row-gap: var(--row-gap);
   column-gap: 8px;
+  position: relative;
+  z-index: 10;
   background-image: repeating-linear-gradient(
     180deg,
     transparent 0,
@@ -226,13 +442,16 @@ body.logged-out .fab {
 /* Volumetric 3D book spine */
 .spine {
   --spine-bg: #7a3b3b;
+  --spine-ink: rgba(255, 255, 255, 0.96);
+  --spine-ink-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --spine-band: rgba(255, 244, 214, 0.28);
   height: var(--spine-h);
   border-radius: 4px 2px 0 0;
   background-color: var(--spine-bg);
   background-image:
     linear-gradient(
       90deg,
-      rgba(255,255,255,0.24) 0%,
+      rgba(255,255,255,0.25) 0%,
       rgba(255,255,255,0.08) 14%,
       rgba(0,0,0,0.04) 55%,
       rgba(0,0,0,0.28) 88%,
@@ -266,7 +485,12 @@ body.logged-out .fab {
   -webkit-touch-callout: none;
 }
 
-/* Decorative spine bands like classic bookbinding */
+.spine.is-light-spine {
+  --spine-ink: rgba(34, 25, 16, 0.92);
+  --spine-ink-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+  --spine-band: rgba(34, 25, 16, 0.22);
+}
+
 .spine::before,
 .spine::after {
   content: "";
@@ -274,7 +498,7 @@ body.logged-out .fab {
   left: 3px;
   right: 3px;
   height: 1px;
-  background: rgba(255,244,214,0.28);
+  background: var(--spine-band);
   pointer-events: none;
 }
 .spine::before { top: 24px; }
@@ -294,7 +518,10 @@ body.logged-out .fab {
 }
 .spine-status.is-read { background: #67b07f; }
 .spine-status.is-reading { background: #b49be8; }
-.spine-status.is-planned { background: rgba(255,255,255,0.65); }
+.spine-status.is-planned { background: rgba(255,255,255,0.72); }
+.spine.is-light-spine .spine-status.is-planned {
+  background: rgba(45, 35, 24, 0.35);
+}
 
 .spine-title {
   writing-mode: vertical-rl;
@@ -303,14 +530,14 @@ body.logged-out .fab {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.3px;
-  color: rgba(255,255,255,0.95);
+  color: var(--spine-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-height: calc(100% - 38px);
   margin-top: 18px;
   line-height: 1.3;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+  text-shadow: var(--spine-ink-shadow);
 }
 
 .stars { color: var(--star); font-size: 0.85rem; letter-spacing: 1px; }
@@ -419,8 +646,86 @@ body.logged-out .fab {
   font-family: var(--font-display);
   font-size: 1.1rem;
   margin-top: 60px;
+  position: relative;
+  z-index: 10;
 }
 .hidden { display: none !important; }
+
+/* ---------- Atmosphere switcher (bottom-left) ---------- */
+
+.atmosphere-bar {
+  position: fixed;
+  left: 24px;
+  bottom: 28px;
+  z-index: 40;
+}
+
+.atmosphere-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.atmosphere-toggle:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.atmosphere-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.atmosphere-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  min-width: 195px;
+  padding: 6px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lift);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.atmosphere-option {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.atmosphere-option:hover {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.atmosphere-option.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
 
 /* ---------- Floating add button ---------- */
 
@@ -432,12 +737,12 @@ body.logged-out .fab {
   height: 58px;
   border-radius: 50%;
   border: none;
-  background: linear-gradient(160deg, var(--accent), #5e2c2c);
+  background: linear-gradient(160deg, var(--accent), #4a2222);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 22px rgba(90,40,40,0.4), inset 0 1px 0 rgba(255,255,255,0.18);
+  box-shadow: 0 10px 22px rgba(45,35,24,0.35), inset 0 1px 0 rgba(255,255,255,0.2);
   cursor: pointer;
   z-index: 40;
   transition: transform 0.15s ease;
@@ -713,5 +1018,9 @@ body.logged-out .fab {
   .topbar h1 { font-size: 1.3rem; }
   .topbar-actions { width: 100%; justify-content: flex-end; }
   .sort-select, #librarySearch { width: 100%; margin-left: 0; }
+  .atmosphere-bar { left: 16px; bottom: 20px; }
+  .atmosphere-toggle { padding: 9px 13px; font-size: 0.82rem; }
   .fab { right: 18px; bottom: 18px; width: 54px; height: 54px; }
+  .snowman-wrap { padding: 0 16px; margin-top: -64px; }
+  .snowman { width: 62px; height: 76px; }
 }
