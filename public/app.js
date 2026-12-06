@@ -5,6 +5,27 @@ const libraryEl = el('#library');
 const emptyEl = el('#emptyState');
 const loginModal = el('#loginModal');
 
+const SPINE_COLORS = [
+  'linear-gradient(160deg, #7a3b3b, #5a2828)',
+  'linear-gradient(160deg, #3f5d4a, #2b4234)',
+  'linear-gradient(160deg, #5a4a7a, #3f3358)',
+  'linear-gradient(160deg, #8a5a32, #633e1f)',
+  'linear-gradient(160deg, #3c5a6e, #273d4c)',
+  'linear-gradient(160deg, #6e4f3a, #4d3525)',
+  'linear-gradient(160deg, #7a5c32, #574020)',
+  'linear-gradient(160deg, #4b5d6b, #33404a)'
+];
+
+function spineColorFor(title) {
+  let hash = 0;
+  const s = title || '';
+  for (let i = 0; i < s.length; i++) {
+    hash = ((hash << 5) - hash) + s.charCodeAt(i);
+    hash |= 0;
+  }
+  return SPINE_COLORS[Math.abs(hash) % SPINE_COLORS.length];
+}
+
 function showLogin(msg = '') {
   const errEl = el('#loginError');
   if (errEl) {
@@ -58,6 +79,95 @@ function resizeImageToDataUrl(file, maxWidth, quality) {
   });
 }
 
+// --- Cover preview popover (hover on desktop, long-press on touch) ---
+const previewEl = document.createElement('div');
+previewEl.className = 'cover-preview';
+document.body.appendChild(previewEl);
+
+let hoverTimer = null;
+let previewOpen = false;
+
+function showPreview(book, anchorEl) {
+  const statusLabel = { read: 'Прочитано', reading: 'Читаю', planned: 'В планах' }[book.status] || 'В планах';
+  const stars = '★'.repeat(book.rating || 0) + '☆'.repeat(5 - (book.rating || 0));
+  const cover = book.cover_url
+    ? `<img src="${book.cover_url}" alt="">`
+    : `<div class="cover-preview-placeholder">📖</div>`;
+
+  previewEl.innerHTML = `
+    ${cover}
+    <div class="cover-preview-info">
+      <h4>${escapeHtml(book.title)}</h4>
+      <p>${escapeHtml(book.authors || 'Автор неизвестен')}</p>
+      <div class="cover-preview-meta">
+        <span class="stars">${stars}</span>
+        <span class="badge ${book.status || 'planned'}">${statusLabel}</span>
+      </div>
+    </div>
+  `;
+
+  previewEl.classList.remove('arrow-top', 'arrow-bottom');
+  previewEl.classList.add('visible');
+
+  const rect = anchorEl.getBoundingClientRect();
+  const popRect = previewEl.getBoundingClientRect();
+  const margin = 12;
+
+  let left = rect.left + rect.width / 2 - popRect.width / 2;
+  left = Math.max(margin, Math.min(window.innerWidth - popRect.width - margin, left));
+
+  const arrowX = Math.max(22, Math.min(popRect.width - 22, rect.left + rect.width / 2 - left));
+  previewEl.style.setProperty('--arrow-x', `${arrowX}px`);
+
+  let top = rect.top - popRect.height - 12;
+  if (top < margin) {
+    top = rect.bottom + 12;
+    previewEl.classList.add('arrow-top');
+  } else {
+    previewEl.classList.add('arrow-bottom');
+  }
+
+  previewEl.style.left = `${left}px`;
+  previewEl.style.top = `${top}px`;
+  previewOpen = true;
+}
+
+function hidePreview() {
+  clearTimeout(hoverTimer);
+  hoverTimer = null;
+  previewEl.classList.remove('visible');
+  previewOpen = false;
+}
+
+window.addEventListener('scroll', hidePreview, { passive: true });
+window.addEventListener('resize', hidePreview);
+
+// --- Custom confirm modal ---
+const confirmModal = el('#confirmModal');
+function confirmAction(message, title = 'Удалить книгу?') {
+  return new Promise((resolve) => {
+    el('#confirmTitle').textContent = title;
+    el('#confirmMessage').textContent = message;
+    confirmModal.classList.remove('hidden');
+
+    const cleanup = (result) => {
+      confirmModal.classList.add('hidden');
+      el('#confirmCancel').removeEventListener('click', onCancel);
+      el('#confirmOk').removeEventListener('click', onOk);
+      confirmModal.removeEventListener('click', onBackdrop);
+      resolve(result);
+    };
+
+    const onCancel = () => cleanup(false);
+    const onOk = () => cleanup(true);
+    const onBackdrop = (e) => { if (e.target === confirmModal) cleanup(false); };
+
+    el('#confirmCancel').addEventListener('click', onCancel);
+    el('#confirmOk').addEventListener('click', onOk);
+    confirmModal.addEventListener('click', onBackdrop);
+  });
+}
+
 async function loadBooks() {
   const res = await apiFetch('/api/books');
   state.books = await res.json();
@@ -65,6 +175,7 @@ async function loadBooks() {
 }
 
 function render() {
+  hidePreview();
   let books = state.books;
   if (state.filter !== 'all') books = books.filter(b => b.status === state.filter);
   if (state.query.trim()) {
@@ -76,27 +187,84 @@ function render() {
   emptyEl.classList.toggle('hidden', state.books.length > 0);
 
   for (const b of books) {
-    const card = document.createElement('div');
-    card.className = 'card';
-    card.onclick = () => openEdit(b.id);
+    const spine = document.createElement('div');
+    spine.className = 'spine';
+    spine.tabIndex = 0;
+    spine.style.background = spineColorFor(b.title);
 
-    const cover = b.cover_url
-      ? `<img class="cover" src="${b.cover_url}" alt="">`
-      : `<div class="cover placeholder">📖</div>`;
-
-    const statusLabel = { read: 'Прочитано', reading: 'Читаю', planned: 'В планах' }[b.status] || 'В планах';
-    const stars = '★'.repeat(b.rating || 0) + '☆'.repeat(5 - (b.rating || 0));
-
-    card.innerHTML = `
-      ${cover}
-      <h3>${escapeHtml(b.title)}</h3>
-      <p class="authors">${escapeHtml(b.authors || 'Автор неизвестен')}</p>
-      <div class="meta-row">
-        <span class="stars">${stars}</span>
-        <span class="badge ${b.status}">${statusLabel}</span>
-      </div>
+    const statusClass = ['read', 'reading', 'planned'].includes(b.status) ? `is-${b.status}` : 'is-planned';
+    spine.innerHTML = `
+      <span class="spine-status ${statusClass}" aria-hidden="true"></span>
+      <span class="spine-title">${escapeHtml(b.title)}</span>
     `;
-    libraryEl.appendChild(card);
+
+    // Desktop hover preview (~400ms)
+    spine.addEventListener('mouseenter', () => {
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => showPreview(b, spine), 400);
+    });
+    spine.addEventListener('mouseleave', hidePreview);
+
+    // Touch long-press preview (~450ms) without blocking scroll or quick tap
+    let touchTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let longPressed = false;
+    let moved = false;
+
+    spine.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = t.clientY;
+      longPressed = false;
+      moved = false;
+      clearTimeout(touchTimer);
+      touchTimer = setTimeout(() => {
+        if (!moved) {
+          longPressed = true;
+          showPreview(b, spine);
+        }
+      }, 450);
+    }, { passive: true });
+
+    spine.addEventListener('touchmove', (e) => {
+      if (!e.touches.length) return;
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 8) {
+        moved = true;
+        clearTimeout(touchTimer);
+        if (previewOpen) hidePreview();
+      }
+    }, { passive: true });
+
+    spine.addEventListener('touchend', (e) => {
+      clearTimeout(touchTimer);
+      if (longPressed) {
+        hidePreview();
+        e.preventDefault(); // suppress synthetic click after long-press
+      }
+    });
+
+    spine.addEventListener('touchcancel', () => {
+      clearTimeout(touchTimer);
+      hidePreview();
+    });
+
+    spine.addEventListener('click', () => {
+      hidePreview();
+      openEdit(b.id);
+    });
+
+    spine.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        hidePreview();
+        openEdit(b.id);
+      }
+    });
+
+    libraryEl.appendChild(spine);
   }
 }
 
@@ -126,6 +294,7 @@ const searchModal = el('#searchModal');
 const editModal = el('#editModal');
 
 el('#addBtn').addEventListener('click', () => {
+  hidePreview();
   searchModal.classList.remove('hidden');
   el('#searchInput').value = '';
   el('#searchResults').innerHTML = '';
@@ -257,8 +426,8 @@ function openEdit(id) {
     <span class="field-label">Заметки</span>
     <textarea id="f-notes" rows="3" placeholder="Ваши заметки…">${escapeHtml(b.notes || '')}</textarea>
     <div class="form-actions">
-      <button class="btn" id="deleteBtn" style="background:#f3e4e4;color:#a3453f">Удалить</button>
-      <button class="btn btn-primary" id="saveBtn">Сохранить</button>
+      <button class="btn btn-danger" id="deleteBtn" type="button">Удалить</button>
+      <button class="btn btn-primary" id="saveBtn" type="button">Сохранить</button>
     </div>
   `;
 
@@ -329,7 +498,8 @@ function openEdit(id) {
   });
 
   el('#deleteBtn').addEventListener('click', async () => {
-    if (!confirm('Удалить эту книгу из библиотеки?')) return;
+    const ok = await confirmAction(`Удалить «${b.title}»?`);
+    if (!ok) return;
     await apiFetch('/api/books/' + id, { method: 'DELETE' });
     state.books = state.books.filter(x => x.id !== id);
     render();
