@@ -4,6 +4,7 @@ const state = {
   sort: 'custom',
   query: '',
   activeEditId: null,
+  theme: loadTheme(),
   spineColors: loadSpineColors(),
   bookOrder: loadBookOrder()
 };
@@ -12,6 +13,16 @@ const el = (sel) => document.querySelector(sel);
 const libraryEl = el('#library');
 const emptyEl = el('#emptyState');
 const loginModal = el('#loginModal');
+
+const THEMES = {
+  newyear: { label: 'Новый год', particles: 'snow' },
+  classic: { label: 'Классика', particles: null },
+  evening: { label: 'Вечерний уют', particles: null },
+  winter: { label: 'Зима', particles: 'snow' },
+  spring: { label: 'Весна', particles: null },
+  summer: { label: 'Лето', particles: null },
+  autumn: { label: 'Осень', particles: 'leaf' }
+};
 
 const SPINE_PRESETS = [
   '#7a3b3b',
@@ -23,6 +34,73 @@ const SPINE_PRESETS = [
   '#7a5c32',
   '#4b5d6b'
 ];
+
+function loadTheme() {
+  try {
+    const saved = localStorage.getItem('booklib_atmosphere');
+    return saved && THEMES[saved] ? saved : 'newyear';
+  } catch {
+    return 'newyear';
+  }
+}
+
+function saveTheme(themeKey) {
+  try {
+    localStorage.setItem('booklib_atmosphere', themeKey);
+  } catch {}
+}
+
+function renderParticlesForTheme(themeKey) {
+  const layer = el('#ambientLayer');
+  if (!layer) return;
+  const cfg = THEMES[themeKey] || THEMES.newyear;
+  layer.innerHTML = '';
+  if (!cfg.particles) return;
+
+  const count = cfg.particles === 'leaf' ? 14 : 24;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    p.className = 'flake';
+    const size = cfg.particles === 'leaf'
+      ? 9 + (i % 6)
+      : 4 + (i % 5);
+    p.style.width = `${size}px`;
+    p.style.height = `${cfg.particles === 'leaf' ? Math.round(size * 0.72) : size}px`;
+    p.style.left = `${((i * 17) % 98) + 1}%`;
+    const duration = 7 + (i % 7) * 1.4;
+    const delay = -((i * 1.3) % duration);
+    p.style.animationDuration = `${duration}s`;
+    p.style.animationDelay = `${delay}s`;
+    p.style.opacity = String(0.45 + ((i % 5) * 0.1));
+    layer.appendChild(p);
+  }
+}
+
+function applyTheme(themeKey) {
+  const validKey = THEMES[themeKey] ? themeKey : 'newyear';
+  state.theme = validKey;
+  saveTheme(validKey);
+
+  document.body.classList.remove(
+    'theme-newyear',
+    'theme-classic',
+    'theme-evening',
+    'theme-winter',
+    'theme-spring',
+    'theme-summer',
+    'theme-autumn'
+  );
+  document.body.classList.add(`theme-${validKey}`);
+
+  const labelEl = el('#atmosphereLabel');
+  if (labelEl) labelEl.textContent = THEMES[validKey].label;
+
+  document.querySelectorAll('.atmosphere-option').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.theme === validKey);
+  });
+
+  renderParticlesForTheme(validKey);
+}
 
 function loadSpineColors() {
   try {
@@ -66,6 +144,27 @@ function defaultSpineColorFor(title) {
 function getSpineColor(book) {
   if (book && state.spineColors[book.id]) return state.spineColors[book.id];
   return defaultSpineColorFor(book?.title);
+}
+
+// Returns true if hex color has high relative luminance so dark ink is readable
+function isLightHexColor(hex) {
+  if (!hex || typeof hex !== 'string') return false;
+  const clean = hex.trim().replace(/^#/, '');
+  const full = clean.length === 3
+    ? clean.split('').map(c => c + c).join('')
+    : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
+
+  const toLinear = (channel) => {
+    const v = channel / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+
+  const r = toLinear(parseInt(full.slice(0, 2), 16));
+  const g = toLinear(parseInt(full.slice(2, 4), 16));
+  const b = toLinear(parseInt(full.slice(4, 6), 16));
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.34;
 }
 
 function showLogin(msg = '') {
@@ -121,6 +220,33 @@ function resizeImageToDataUrl(file, maxWidth, quality) {
   });
 }
 
+// --- Atmosphere menu controls ---
+const atmosphereToggle = el('#atmosphereToggle');
+const atmosphereMenu = el('#atmosphereMenu');
+
+atmosphereToggle?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isHidden = atmosphereMenu.classList.toggle('hidden');
+  atmosphereToggle.setAttribute('aria-expanded', String(!isHidden));
+});
+
+document.querySelectorAll('.atmosphere-option').forEach(btn => {
+  btn.addEventListener('click', () => {
+    applyTheme(btn.dataset.theme);
+    atmosphereMenu.classList.add('hidden');
+    atmosphereToggle?.setAttribute('aria-expanded', 'false');
+  });
+});
+
+document.addEventListener('click', (e) => {
+  if (atmosphereMenu && !atmosphereMenu.classList.contains('hidden')) {
+    if (!e.target.closest('#atmosphereBar')) {
+      atmosphereMenu.classList.add('hidden');
+      atmosphereToggle?.setAttribute('aria-expanded', 'false');
+    }
+  }
+});
+
 // --- Cover preview popover (hover on desktop, smooth long-press on touch) ---
 const previewEl = document.createElement('div');
 previewEl.className = 'cover-preview';
@@ -142,7 +268,6 @@ function positionPreview(anchorEl) {
   previewEl.style.setProperty('--arrow-x', `${arrowX}px`);
   previewEl.style.left = `${left}px`;
 
-  // Estimate height before or after layout without fighting transition
   const estHeight = previewEl.offsetHeight || 140;
   previewEl.classList.remove('arrow-top', 'arrow-bottom');
 
@@ -240,9 +365,9 @@ function getSortedBooks() {
     const posMap = new Map(state.bookOrder.map((id, idx) => [id, idx]));
     list.sort((a, b) => (posMap.get(a.id) ?? 999999) - (posMap.get(b.id) ?? 999999));
   } else if (state.sort === 'title') {
-    list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ru'));
+    list.sort((a, b) => (a.title || '').localeCompare(b.title || '', ['ru', 'en'], { sensitivity: 'base' }));
   } else if (state.sort === 'author') {
-    list.sort((a, b) => (a.authors || 'Я').localeCompare(b.authors || 'Я', 'ru'));
+    list.sort((a, b) => (a.authors || 'Я').localeCompare(b.authors || 'Я', ['ru', 'en'], { sensitivity: 'base' }));
   } else if (state.sort === 'rating') {
     list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   }
@@ -283,10 +408,13 @@ function render() {
   emptyEl.classList.toggle('hidden', state.books.length > 0);
 
   for (const b of books) {
+    const spineColor = getSpineColor(b);
+    const lightSpine = isLightHexColor(spineColor);
+
     const spine = document.createElement('div');
-    spine.className = 'spine';
+    spine.className = lightSpine ? 'spine is-light-spine' : 'spine';
     spine.tabIndex = 0;
-    spine.style.setProperty('--spine-bg', getSpineColor(b));
+    spine.style.setProperty('--spine-bg', spineColor);
 
     const statusClass = ['read', 'reading', 'planned'].includes(b.status) ? `is-${b.status}` : 'is-planned';
     spine.innerHTML = `
@@ -709,6 +837,7 @@ el('#logoutBtn')?.addEventListener('click', async () => {
 });
 
 async function checkAuthAndLoad() {
+  applyTheme(state.theme);
   const me = await fetch('/api/me');
   if (!me.ok) {
     showLogin();
